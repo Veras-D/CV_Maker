@@ -8,6 +8,8 @@ import {
 } from './jobSearchAggregators';
 import { getSavedTrackedCompanies, TrackedCompany } from './companyWatchlistService';
 import { isDynamicYcBusiness, fetchLiveYcDirectory } from './dynamicYcService';
+import { recordJobHistory } from './repostedJobService';
+import { archiveJobsToCloud } from './jobArchiveService';
 
 const CACHE_KEY = 'cv_maker_cached_remote_jobs_v11';
 const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
@@ -15,22 +17,10 @@ const CACHE_TTL_MS = 60 * 60 * 1000; // 1 hour
 let memoryCachedJobs: { timestamp: number; jobs: RemoteJob[] } | null = null;
 
 function cleanupOldCaches(): void {
-  const obsoleteKeys = [
-    'cv_maker_cached_remote_jobs_v1',
-    'cv_maker_cached_remote_jobs_v2',
-    'cv_maker_cached_remote_jobs_v3',
-    'cv_maker_cached_remote_jobs_v4',
-    'cv_maker_cached_remote_jobs_v5',
-    'cv_maker_cached_remote_jobs_v6',
-    'cv_maker_cached_remote_jobs_v7',
-    'cv_maker_cached_remote_jobs_v8',
-    'cv_maker_cached_remote_jobs_v9',
-    'cv_maker_cached_remote_jobs_v10'
-  ];
-  for (const key of obsoleteKeys) {
+  for (let i = 1; i <= 10; i++) {
     try {
-      localStorage.removeItem(key);
-      sessionStorage.removeItem(key);
+      localStorage.removeItem(`cv_maker_cached_remote_jobs_v${i}`);
+      sessionStorage.removeItem(`cv_maker_cached_remote_jobs_v${i}`);
     } catch {
       // Storage access failure ignored
     }
@@ -85,6 +75,9 @@ function saveJobsToCache(jobs: RemoteJob[]): void {
   if (!Array.isArray(jobs) || jobs.length === 0) return;
   memoryCachedJobs = { timestamp: Date.now(), jobs };
   cleanupOldCaches();
+
+  recordJobHistory(jobs);
+  archiveJobsToCloud(jobs).catch(() => {});
 
   // Prioritize worldwide roles so cache slice is never starved of worldwide jobs
   const worldwide = jobs.filter(j => j.region === 'worldwide');

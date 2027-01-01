@@ -36,3 +36,7 @@ Thumbs.db
 *.msi
 *.exe
 
+# Prospection & Job Lead CSVs (never commit private leads)
+*.csv
+leads/
+

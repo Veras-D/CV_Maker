@@ -5,10 +5,8 @@ echo "=========================================="
 echo " Building Clean Standalone AppImage... "
 echo "=========================================="
 
-APP_VERSION=$(node -p "require('./package.json').version")
-
-# 1. Clean up old bundle directory
-rm -rf /app/src-tauri/target/release/bundle /app/CV_Maker_*_amd64.AppImage
+# 1. Clean up old bundle directory and previous AppImages
+rm -rf /app/src-tauri/target/release/bundle /app/CV_Maker_*_amd64.AppImage /app/CV_Maker_amd64.AppImage
 
 # 2. Ensure all npm dependencies from package.json are up to date inside the container
 echo "Installing and syncing container npm dependencies..."
@@ -21,8 +19,8 @@ cargo build --release --manifest-path /app/src-tauri/Cargo.toml
 # 4. Prepare target AppImage directory
 OUTPUT_DIR="/app/src-tauri/target/release/bundle/appimage"
 mkdir -p "$OUTPUT_DIR"
-APPIMAGE_PATH="$OUTPUT_DIR/CV_Maker_${APP_VERSION}_amd64.AppImage"
-ROOT_APPIMAGE_PATH="/app/CV_Maker_${APP_VERSION}_amd64.AppImage"
+APPIMAGE_PATH="$OUTPUT_DIR/CV_Maker_amd64.AppImage"
+ROOT_APPIMAGE_PATH="/app/CV_Maker_amd64.AppImage"
 
 # 5. Download appimagetool cleanly if not present
 if [ ! -f /tmp/appimagetool ]; then
@@ -95,5 +93,5 @@ chmod 777 "$APPIMAGE_PATH" "$ROOT_APPIMAGE_PATH"
 
 echo "=========================================="
 echo " SUCCESS! Standalone AppImage Created:"
-echo " ./CV_Maker_${APP_VERSION}_amd64.AppImage"
+echo " ./CV_Maker_amd64.AppImage"
 echo "=========================================="

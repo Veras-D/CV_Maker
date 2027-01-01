@@ -59,7 +59,7 @@ export const JobSearchFilters: React.FC<JobSearchFiltersProps> = ({
         onOpenCompaniesModal={onOpenCompaniesModal}
       />
 
-      <div className="flex items-center justify-between pt-2 border-t border-slate-800/80 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80 text-xs">
         <span className="text-slate-400">
           {isLoading ? (
             <span className="flex items-center gap-1.5 text-sky-400">
@@ -71,27 +71,47 @@ export const JobSearchFilters: React.FC<JobSearchFiltersProps> = ({
           )}
         </span>
 
-        <label className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-850 hover:border-slate-700 text-slate-300 hover:text-slate-100 cursor-pointer transition-colors select-none">
-          <input
-            type="checkbox"
-            checked={Boolean(filters.hideClicked ?? filters.hideApplied)}
-            onChange={(e) => {
-              const checked = e.target.checked;
-              onChangeFilters({
-                ...filters,
-                hideClicked: checked,
-                hideApplied: checked
-              });
-            }}
-            className="rounded bg-slate-900 border-slate-700 text-sky-600 focus:ring-0 cursor-pointer"
-          />
-          <span className="font-medium">Hide already clicked</span>
-          {typeof displayHiddenCount === 'number' && displayHiddenCount > 0 && (
-            <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 font-semibold">
-              {displayHiddenCount}
+        <div className="flex items-center gap-2 flex-wrap">
+          <label className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-850 hover:border-slate-700 text-slate-300 hover:text-slate-100 cursor-pointer transition-colors select-none">
+            <input
+              type="checkbox"
+              checked={filters.hideGhostJobs !== false}
+              onChange={(e) => {
+                onChangeFilters({
+                  ...filters,
+                  hideGhostJobs: e.target.checked
+                });
+              }}
+              className="rounded bg-slate-900 border-slate-700 text-sky-600 focus:ring-0 cursor-pointer"
+            />
+            <span className="font-medium flex items-center gap-1">
+              <span className="text-purple-400">👻</span>
+              <span>Hide Ghost & Stale</span>
             </span>
-          )}
-        </label>
+          </label>
+
+          <label className="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-850 hover:border-slate-700 text-slate-300 hover:text-slate-100 cursor-pointer transition-colors select-none">
+            <input
+              type="checkbox"
+              checked={Boolean(filters.hideClicked ?? filters.hideApplied)}
+              onChange={(e) => {
+                const checked = e.target.checked;
+                onChangeFilters({
+                  ...filters,
+                  hideClicked: checked,
+                  hideApplied: checked
+                });
+              }}
+              className="rounded bg-slate-900 border-slate-700 text-sky-600 focus:ring-0 cursor-pointer"
+            />
+            <span className="font-medium">Hide already clicked</span>
+            {typeof displayHiddenCount === 'number' && displayHiddenCount > 0 && (
+              <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-emerald-950 text-emerald-400 border border-emerald-800 font-semibold">
+                {displayHiddenCount}
+              </span>
+            )}
+          </label>
+        </div>
       </div>
     </div>
   );

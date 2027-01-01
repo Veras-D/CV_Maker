@@ -2,6 +2,7 @@ import { RemoteJob, JobSearchFiltersState, EmploymentType, ContractDuration } fr
 import { KanbanRole } from '../types/cv';
 import { isJobClicked } from './clickedJobsService';
 import { normalizeRoleUrl } from './kanbanUtils';
+import { assessGhostJob } from './ghostJobDetector';
 
 const US_REGEX = /\b(?:united states|usa|u\.s\.a\.?|u\.s\.?|us|north america|san francisco|new york|austin|seattle|california|chicago|boston|los angeles|remote - us|remote u\.?s\.?|us only|usa only)\b/i;
 const EU_REGEX = /\b(?:europe|emea|eu|uk|united kingdom|germany|france|spain|poland|czech|portugal|netherlands|ireland|sweden|london|berlin|paris|amsterdam|madrid)\b/i;
@@ -242,6 +243,7 @@ export function filterRemoteJobs(params: FilterJobParams): RemoteJob[] {
     if (!matchesEmploymentType(job, filters.employmentType)) return false;
     if (!matchesContractDuration(job, filters.contractDuration)) return false;
     if (isJobClickedOrAppliedHidden(job, filters, kanbanRoles, clickedJobIds)) return false;
+    if (filters.hideGhostJobs && assessGhostJob(job).isGhost) return false;
     return matchesSearchQuery(job, queryTokens);
   });
 }

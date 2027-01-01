@@ -39,6 +39,7 @@ export interface JobSearchFiltersState {
   minSalary: number;
   hideApplied?: boolean;
   hideClicked?: boolean;
+  hideGhostJobs?: boolean;
   employmentType: EmploymentType;
   contractDuration: ContractDuration;
 }

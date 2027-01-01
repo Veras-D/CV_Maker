@@ -1,6 +1,7 @@
 import { CVData } from '../types/cv';
 import { COMPREHENSIVE_BASE_SEEDS } from './knowledgeBaseSeeds';
-import { isValidKeyword } from './textProcessing';
+import { DOMAIN_TAXONOMY, SKILL_SYNONYM_GROUPS } from './skillOntology';
+import { isValidKeyword, containsWholeKeyword } from './textProcessing';
 
 export interface KnowledgeDomainNode {
   id: string;
@@ -15,7 +16,24 @@ export interface KnowledgeGraphStore {
   updatedAt: string;
 }
 
-const STORAGE_KEY = 'cv_maker_knowledge_graph_v1';
+const OBSOLETE_STORAGE_KEYS = ['cv_maker_knowledge_graph_v1', 'cv_maker_knowledge_graph_v2'];
+const STORAGE_KEY = 'cv_maker_knowledge_graph_v3';
+
+function buildCuratedKeywordSet(): Set<string> {
+  const known = new Set<string>();
+  Object.values(COMPREHENSIVE_BASE_SEEDS).forEach(seed => {
+    Object.keys(seed.keywords).forEach(kw => known.add(kw.toLowerCase()));
+  });
+  Object.values(DOMAIN_TAXONOMY).forEach(domain => {
+    domain.keywords.forEach(kw => known.add(kw.toLowerCase()));
+  });
+  SKILL_SYNONYM_GROUPS.forEach(group => {
+    group.forEach(alias => known.add(alias.toLowerCase()));
+  });
+  return known;
+}
+
+const CURATED_KEYWORDS = buildCuratedKeywordSet();
 
 /**
  * Clean existing store of invalid non-technical words, pure numbers, and stop words
@@ -58,6 +76,7 @@ let memoryStore: KnowledgeGraphStore | null = null;
 
 function loadStoreFromLocalStorage(): KnowledgeGraphStore | null {
   if (typeof localStorage === 'undefined') return null;
+  OBSOLETE_STORAGE_KEYS.forEach(k => localStorage.removeItem(k));
   const raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) return null;
   const parsed = JSON.parse(raw);
@@ -186,24 +205,26 @@ export function bootstrapKnowledgeGraphFromCV(cvData: CVData): KnowledgeGraphSto
 }
 
 /**
- * Extract emerging acronyms and compound industry terms from text
+ * Collect all known technical terms (curated seeds + user CV skills) that appear in the JD.
+ * Never scrapes arbitrary prose words into the knowledge graph.
  */
-function extractDiscoveredTerms(jdText: string): string[] {
-  const acronyms = jdText.match(/\b[A-Za-z][A-Za-z0-9+#.-]{1,9}\b/g) || [];
-  const discovered = new Set<string>();
-
-  acronyms.forEach(acronym => {
-    const lower = acronym.toLowerCase();
-    if (isValidKeyword(lower)) {
-      discovered.add(lower);
-    }
+function extractKnownTermsInText(jdText: string, store: KnowledgeGraphStore): string[] {
+  const candidates = new Set<string>(CURATED_KEYWORDS);
+  Object.values(store.domains).forEach(domain => {
+    Object.keys(domain.keywords).forEach(kw => candidates.add(kw.toLowerCase()));
   });
 
-  return Array.from(discovered);
+  const matched: string[] = [];
+  candidates.forEach(term => {
+    if (isValidKeyword(term) && containsWholeKeyword(jdText, term)) {
+      matched.push(term);
+    }
+  });
+  return matched;
 }
 
 /**
- * Learn new terms and strengthen keyword associations from tailored job postings
+ * Reinforce known technical keyword associations from tailored job postings
  */
 export function learnFromJobPosting(
   _jobTitle: string,
@@ -213,7 +234,7 @@ export function learnFromJobPosting(
   if (dominantDomains.length === 0 || !jobDescription) return;
 
   const store = getKnowledgeGraph();
-  const discoveredTerms = extractDiscoveredTerms(jobDescription);
+  const discoveredTerms = extractKnownTermsInText(jobDescription, store);
   let changed = false;
 
   dominantDomains.forEach(domainId => {

@@ -30,7 +30,7 @@ export const COMPREHENSIVE_BASE_SEEDS: Record<string, SeedDomain> = {
       bootstrap: 10, redux: 10, zustand: 10, mobx: 10, webpack: 10,
       vite: 10, ui: 10, ux: 10, responsive: 10, frontend: 10,
       'front-end': 10, 'web application': 10, figma: 10, storybook: 10,
-      sass: 10, less: 10, spa: 10, ssr: 10, pwa: 10,
+      sass: 10, 'less css': 10, spa: 10, ssr: 10, pwa: 10,
       'web vitals': 10, microfrontends: 10
     }
   },

@@ -76,6 +76,7 @@ interface CVContextType {
   updateSkillCategory: (catId: string, nameEn: string, nameCs?: string) => void;
   deleteSkillCategory: (catId: string) => void;
   addSkill: (catId: string, name: string, tags: string[]) => void;
+  addSkillToCategoryOrCreate: (categoryName: string, skillName: string, tags: string[]) => void;
   toggleSkillEnabled: (catId: string, skillId: string) => void;
   deleteSkill: (catId: string, skillId: string) => void;
 
@@ -356,6 +357,7 @@ export const CVProvider: React.FC<{ children: React.ReactNode }> = ({ children }
       updateSkillCategory: (id, en, cs) => setCvData(prev => updaters.updateSkillCategoryState(prev, id, en, cs)),
       deleteSkillCategory: (id) => setCvData(prev => updaters.deleteSkillCategoryState(prev, id)),
       addSkill: (id, name, tags) => setCvData(prev => updaters.addSkillState(prev, id, name, tags)),
+      addSkillToCategoryOrCreate: (catName, name, tags) => setCvData(prev => updaters.addSkillToCategoryOrCreateState(prev, catName, name, tags)),
       toggleSkillEnabled: (cId, sId) => setCvData(prev => updaters.toggleSkillEnabledState(prev, cId, sId)),
       deleteSkill: (cId, sId) => setCvData(prev => updaters.deleteSkillState(prev, cId, sId)),
       addProject: () => setCvData(prev => updaters.addProjectState(prev)),

@@ -1,5 +1,10 @@
 import { CVData, WorkExperience, SkillCategory, ProjectItem, WorkBullet } from '../types/cv';
-import { getDomainsForSkill } from './skillOntology';
+import { getDomainsForSkill, hasSkillOrSynonym, textContainsSkillOrSynonym, areSkillsEquivalent } from './skillOntology';
+import {
+  calculateAtsDimensions,
+  ATSDimensionScores,
+  SmartSkillRecommendation
+} from './atsDimensionScorer';
 import {
   getDynamicDomains,
   classifyCategory,
@@ -18,9 +23,11 @@ import {
 
 export interface ATSMatchResult {
   atsScore: number;
+  dimensions?: ATSDimensionScores;
   matchedTags: string[];
   matchedKeywords: string[];
   missingKeywords: string[];
+  recommendedSkills?: SmartSkillRecommendation[];
   rankedExperiences: WorkExperience[];
   rankedSkills: SkillCategory[];
   rankedProjects: ProjectItem[];
@@ -29,6 +36,8 @@ export interface ATSMatchResult {
 export const tokenize = tokenizeRaw;
 export { calculateCosineSimilarity };
 
+const NON_ENGINEERING_DOMAINS = new Set(['hr_recruiting', 'sales', 'finance', 'marketing']);
+
 /**
  * Score role domains based on job title hints and job description body with proximity weighting
  */
@@ -36,9 +45,9 @@ function calculateDomainScores(
   titleLower: string,
   titleTokens: Set<string>,
   jdLower: string
-): { domainScores: Record<string, number>; foundKeywords: Set<string> } {
+): { domainScores: Record<string, number>; keywordsByDomain: Record<string, Set<string>> } {
   const domainScores: Record<string, number> = {};
-  const foundKeywords = new Set<string>();
+  const keywordsByDomain: Record<string, Set<string>> = {};
   const proximityMap = buildProximityMap(jdLower);
   const activeDomains = getDynamicDomains();
 
@@ -49,12 +58,13 @@ function calculateDomainScores(
 
   Object.entries(activeDomains).forEach(([domainId, domainDef]) => {
     let score = domainScores[domainId] || 0;
+    const domainHits = new Set<string>();
     domainDef.keywords.forEach(kw => {
       if (!isValidKeyword(kw)) return;
       const inTitle = kw.includes(' ') ? titleLower.includes(kw) : titleTokens.has(kw);
       if (inTitle) {
         score += 15;
-        foundKeywords.add(kw);
+        domainHits.add(kw);
       }
 
       const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -64,14 +74,39 @@ function calculateDomainScores(
         const weight = getProximityWeight(match.index, proximityMap);
         score += weight;
         if (weight >= 2) {
-          foundKeywords.add(kw);
+          domainHits.add(kw);
         }
       }
     });
     if (score > 0) domainScores[domainId] = score;
+    if (domainHits.size > 0) keywordsByDomain[domainId] = domainHits;
   });
 
-  return { domainScores, foundKeywords };
+  return { domainScores, keywordsByDomain };
+}
+
+function collectRelevantKeywords(
+  keywordsByDomain: Record<string, Set<string>>,
+  domainScores: Record<string, number>,
+  resolvedTags: string[],
+  maxScore: number
+): string[] {
+  const relevant = new Set<string>();
+  const tagSet = new Set(resolvedTags);
+
+  Object.entries(keywordsByDomain).forEach(([domainId, kwSet]) => {
+    const isOffDomainBoilerplate =
+      NON_ENGINEERING_DOMAINS.has(domainId) &&
+      !tagSet.has(domainId) &&
+      (domainScores[domainId] || 0) < maxScore * 0.5;
+    if (isOffDomainBoilerplate) return;
+
+    kwSet.forEach(kw => {
+      if (isValidKeyword(kw)) relevant.add(kw);
+    });
+  });
+
+  return Array.from(relevant);
 }
 
 /**
@@ -85,7 +120,7 @@ export function analyzeJobDescription(
   const titleTokens = new Set(tokenizeClean(jobTitle));
   const jdLower = jdText.toLowerCase();
 
-  const { domainScores, foundKeywords } = calculateDomainScores(titleLower, titleTokens, jdLower);
+  const { domainScores, keywordsByDomain } = calculateDomainScores(titleLower, titleTokens, jdLower);
   const sorted = Object.entries(domainScores).sort((a, b) => b[1] - a[1]);
   if (sorted.length === 0) {
     return { matchedTags: ['fullstack'], keywords: [] };
@@ -96,10 +131,11 @@ export function analyzeJobDescription(
     .filter(([_, s]) => s >= maxScore * 0.65 && s >= 6)
     .slice(0, 2)
     .map(([d]) => d);
+  const resolvedTags = matchedTags.length > 0 ? matchedTags : [sorted[0][0]];
 
   return {
-    matchedTags: matchedTags.length > 0 ? matchedTags : [sorted[0][0]],
-    keywords: Array.from(foundKeywords).filter(isValidKeyword)
+    matchedTags: resolvedTags,
+    keywords: collectRelevantKeywords(keywordsByDomain, domainScores, resolvedTags, maxScore)
   };
 }
 
@@ -281,14 +317,13 @@ function collectCandidateInventory(cvData: CVData): { skills: Set<string>; text:
 }
 
 /**
- * Calculate ATS Match Score (0 to 100%), verified matching keywords, and missing keywords.
- * Strictly guarantees that matched and missing keyword lists are mutually exclusive.
+ * Partition job keywords into verified matched keywords (with automatic synonym harmonization)
+ * and missing keywords. Mutually exclusive.
  */
-function calculateAtsScore(
+function partitionJobKeywords(
   jobKeywords: string[],
-  cvData: CVData,
-  matchedTags: string[]
-): { atsScore: number; matchedKeywords: string[]; missingKeywords: string[] } {
+  cvData: CVData
+): { matchedKeywords: string[]; missingKeywords: string[] } {
   const { skills: candidateSkills, text: candidateText } = collectCandidateInventory(cvData);
   const candidateSkillsArray = Array.from(candidateSkills);
 
@@ -298,21 +333,19 @@ function calculateAtsScore(
 
   validJobKeywords.forEach(kw => {
     const kwLower = kw.toLowerCase();
-    const isDirectMatch = candidateSkillsArray.some(cs => cs === kwLower || cs.includes(kwLower) || kwLower.includes(cs));
-    const isTextMatch = isDirectMatch || candidateText.includes(kwLower);
+    const isDirectMatch = hasSkillOrSynonym(candidateSkillsArray, kwLower);
+    const isTextMatch = isDirectMatch || textContainsSkillOrSynonym(candidateText, kwLower);
 
     if (isTextMatch) {
-      matchedKeywords.push(kw);
-    } else {
+      if (!matchedKeywords.some(existing => areSkillsEquivalent(existing, kw))) {
+        matchedKeywords.push(kw);
+      }
+    } else if (!missingKeywords.some(existing => areSkillsEquivalent(existing, kw))) {
       missingKeywords.push(kw);
     }
   });
 
-  const total = validJobKeywords.length;
-  const baseRatio = total > 0 ? (matchedKeywords.length / total) : 0.8;
-  const atsScore = Math.min(99, Math.max(35, Math.round(baseRatio * 75 + (matchedTags.length > 0 ? 20 : 0))));
-
-  return { atsScore, matchedKeywords, missingKeywords };
+  return { matchedKeywords, missingKeywords };
 }
 
 /**
@@ -337,11 +370,19 @@ export function performHybridSemanticMatch(params: {
   // Learn new terms from the job posting
   learnFromJobPosting(jobTitle, jobDescription, matchedTags);
 
-  const { atsScore, matchedKeywords, missingKeywords } = calculateAtsScore(
+  const { matchedKeywords, missingKeywords } = partitionJobKeywords(
     jobKeywords,
-    cvData,
-    matchedTags
+    cvData
   );
+
+  const { atsScore, dimensions, recommendedSkills } = calculateAtsDimensions({
+    jobTitle,
+    jobDescription,
+    matchedTags,
+    matchedKeywords,
+    missingKeywords,
+    cvData
+  });
 
   const rankedExperiences = rankExperiences(cvData.experiences, jdTF, jobKeywords, matchedTags);
   const rankedSkills = rankSkills(cvData.skillCategories, jobKeywords, matchedTags);
@@ -356,9 +397,11 @@ export function performHybridSemanticMatch(params: {
 
   return {
     atsScore,
+    dimensions,
     matchedTags,
     matchedKeywords,
     missingKeywords: missingKeywords.slice(0, 8),
+    recommendedSkills,
     rankedExperiences,
     rankedSkills,
     rankedProjects

@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom';
 import { RemoteJob } from '../../types/jobSearch';
 import { KanbanRole } from '../../types/cv';
 import { formatRelativeTime, isJobAlreadyApplied } from '../../utils/jobFilterEngine';
+import { assessGhostJob } from '../../utils/ghostJobDetector';
 import { openExternalUrl } from '../../utils/urlHelper';
 import { useBodyScrollLock } from '../../utils/useBodyScrollLock';
 import { 
@@ -158,6 +159,7 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
   if (!job) return null;
 
   const appliedInfo = isJobAlreadyApplied(job, kanbanRoles);
+  const ghostAssessment = assessGhostJob(job);
 
   return ReactDOM.createPortal(
     <div 
@@ -222,6 +224,26 @@ export const JobDetailModal: React.FC<JobDetailModalProps> = ({
           </h2>
 
           <JobDetailMetaGrid job={job} />
+
+          {ghostAssessment.isGhost && (
+            <div className="bg-purple-950/40 border border-purple-800/60 rounded-xl p-3 flex items-start gap-2.5 text-xs text-purple-200 shadow-sm animate-fade-in">
+              <span className="text-base select-none leading-none mt-0.5">
+                {ghostAssessment.isReposted ? '🔁' : '👻'}
+              </span>
+              <div className="space-y-0.5 min-w-0">
+                <span className="font-semibold text-purple-300 block">
+                  {ghostAssessment.isReposted
+                    ? `Reposted / Recycled Requisition${ghostAssessment.repostCount && ghostAssessment.repostCount > 1 ? ` (${ghostAssessment.repostCount}x cycles)` : ''}`
+                    : ghostAssessment.isEvergreen
+                      ? 'Evergreen / Future Talent Pool Detected'
+                      : 'Likely Stale Requisition (> 30 Days)'}
+                </span>
+                <p className="text-[11px] text-purple-300/80 leading-relaxed">
+                  {ghostAssessment.reasons.join('. ')}.
+                </p>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Scrollable Description Body */}

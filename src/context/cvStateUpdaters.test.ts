@@ -11,7 +11,8 @@ import {
   createPresetState,
   addLanguageState,
   addSkillCategoryState,
-  addSkillState
+  addSkillState,
+  addSkillToCategoryOrCreateState
 } from './cvStateUpdaters';
 import { createEmptyCVData } from '../types/cv';
 import { EDITOR_LIMITS } from '../utils/editorLimits';
@@ -167,5 +168,16 @@ describe('cvStateUpdaters', () => {
       state = addSkillState(state, catId, `Skill ${i}`, ['tag']);
     }
     expect(state.skillCategories[0].skills).toHaveLength(EDITOR_LIMITS.MAX_CATEGORY_SKILLS);
+  });
+
+  it('creates a new category with the skill when adding via addSkillToCategoryOrCreateState', () => {
+    let state = createEmptyCVData();
+    state.skillCategories = [];
+    state = addSkillCategoryState(state, 'Backend & Databases');
+
+    const updated = addSkillToCategoryOrCreateState(state, 'AI & Data Engineering', 'Artificial Intelligence', ['ai_data']);
+    expect(updated.skillCategories).toHaveLength(2);
+    expect(updated.skillCategories[1].categoryName.en).toBe('AI & Data Engineering');
+    expect(updated.skillCategories[1].skills[0].name).toBe('Artificial Intelligence');
   });
 });

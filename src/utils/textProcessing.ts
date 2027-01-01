@@ -15,6 +15,8 @@ export const STOP_WORDS = new Set([
   'position', 'candidate', 'responsibilities', 'requirements', 'qualifications', 'opportunity',
   'skills', 'strong', 'looking', 'joining', 'company', 'environment', 'include', 'including',
   'well', 'across', 'using', 'ability', 'high', 'delivering', 'proven',
+  'as', 're', 'll', 've', 'don', 'doesn', 'isn', 'aren', 'won', 'wouldn', 'couldn',
+  'shouldn', 'didn', 'hasn', 'haven', 'wasn', 'weren', 'let', 'via', 'per', 'etc',
   // Czech common words
   'a', 'i', 'že', 'se', 'si', 'na', 'do', 've', 'v', 'k', 'ke', 'o', 'u', 's', 'z', 'ze',
   'od', 'pro', 'po', 'za', 'před', 'při', 'pod', 'nad', 'mezi', 'je', 'jsou', 'byl', 'byla',
@@ -60,23 +62,45 @@ export const NON_TECHNICAL_TERMS = new Set([
   'world', 'class', 'global', 'proven', 'strong', 'solid', 'excellent',
   'great', 'good', 'best', 'better', 'nice', 'new', 'next', 'high', 'quality',
   'impact', 'meaningful', 'success', 'successful', 'innovative', 'modern',
-  'first', 'second', 'third', 'top', 'bottom', 'daily', 'weekly', 'monthly'
+  'first', 'second', 'third', 'top', 'bottom', 'daily', 'weekly', 'monthly',
+  'america', 'europe', 'asia', 'north', 'south', 'east', 'west', 'area', 'areas',
+  'based', 'change', 'changes', 'complex', 'reliable', 'process', 'processes',
+  'efficiency', 'efficient', 'release', 'releases', 'review', 'reviews', 'code',
+  'design', 'system', 'systems', 'product', 'products', 'service', 'services',
+  'feature', 'features', 'solution', 'solutions', 'problem', 'problems', 'project', 'projects'
 ]);
 
 /**
  * Validates whether a token represents a genuine technical skill or keyword
- * and rejects pure numbers, years, stop words, and general corporate vocabulary.
+ * and rejects pure numbers, years, stop words, punctuation fragments, and corporate vocabulary.
  */
 export function isValidKeyword(term: string): boolean {
   if (!term || typeof term !== 'string') return false;
   const lower = term.trim().toLowerCase();
   if (lower.length < 2 || lower.length > 35) return false;
+  if (/^[-_./]|[-_]$/.test(lower) && lower !== '.net') return false;
   if (/^\d+$/.test(lower)) return false;
   if (/^\d+(?:st|nd|rd|th|k|m|\+)$/i.test(lower)) return false;
   if (!/[a-z]/i.test(lower)) return false;
   if (STOP_WORDS.has(lower)) return false;
   if (NON_TECHNICAL_TERMS.has(lower)) return false;
   return true;
+}
+
+/**
+ * Word-boundary match for technical keywords, supporting symbols like C#, .NET, CI/CD, Node.js
+ * without matching inside unrelated words (e.g., "ai" inside "email" or "go" inside "good").
+ */
+export function containsWholeKeyword(text: string, keyword: string): boolean {
+  if (!text || !keyword) return false;
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) return false;
+  const escaped = kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const startsWord = /^[a-z0-9]/i.test(kw);
+  const endsWord = /[a-z0-9]$/i.test(kw);
+  const left = startsWord ? '(?:^|[^a-z0-9+#])' : '(?:^|\\s|[,;(\\[/])';
+  const right = endsWord ? '(?=$|[^a-z0-9+#])' : '(?=$|\\s|[,;.)\\]/!?])';
+  return new RegExp(`${left}${escaped}${right}`, 'i').test(text);
 }
 
 const HIGH_PRIORITY_TRIGGERS = /(?:requirements?|qualifications?|must[- ]have|skills?|responsibilities|what you(?:\x27ll| will) do|your role|experience (?:with|in)|proficient in|looking for)/gi;

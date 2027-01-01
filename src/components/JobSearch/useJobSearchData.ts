@@ -52,6 +52,7 @@ export function useJobSearchData() {
     minSalary: 0,
     hideApplied: false,
     hideClicked: false,
+    hideGhostJobs: true,
     employmentType: 'all',
     contractDuration: 'all'
   });

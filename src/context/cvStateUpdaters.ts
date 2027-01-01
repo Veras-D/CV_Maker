@@ -140,6 +140,34 @@ export const addSkillState = (data: CVData, catId: string, name: string, tags: s
   };
 };
 
+export const addSkillToCategoryOrCreateState = (
+  data: CVData,
+  categoryName: string,
+  skillName: string,
+  tags: string[]
+): CVData => {
+  const existing = data.skillCategories.find(
+    c => (c.categoryName.en || '').toLowerCase() === categoryName.toLowerCase()
+  );
+  if (existing) {
+    return addSkillState(data, existing.id, skillName, tags);
+  }
+
+  if (data.skillCategories.length >= EDITOR_LIMITS.MAX_SKILL_CATEGORIES) {
+    return data.skillCategories.length > 0
+      ? addSkillState(data, data.skillCategories[0].id, skillName, tags)
+      : data;
+  }
+
+  const now = Date.now();
+  const newCat: SkillCategory = {
+    id: `cat-${now}`,
+    categoryName: { en: categoryName },
+    skills: [{ id: `sk-${now}`, name: skillName, tags: tags.length ? tags : ['fullstack'], enabled: true }]
+  };
+  return { ...data, skillCategories: [...data.skillCategories, newCat] };
+};
+
 export const toggleSkillEnabledState = (data: CVData, catId: string, skillId: string): CVData => ({
   ...data,
   skillCategories: data.skillCategories.map(c => 
